@@ -2,6 +2,9 @@
 
 Automated AQI and weather analytics pipeline for 59 Delhi monitoring stations, built as a Data Analyst + Automation portfolio project.
 
+**Live dashboard:** https://dehli-air-intelligence.streamlit.app/  
+**GitHub repository:** https://github.com/iashokpradhan/dehli-air-intelligence
+
 ## Problem
 
 Delhi air quality changes every hour, but raw CPCB data is difficult to use directly:
@@ -16,12 +19,12 @@ This project converts that raw data into a clean, hourly analytics dataset and d
 
 ## What I built
 
-Every hour, an n8n workflow collects:
+Every hour, the automation collects:
 
 - CPCB pollutant sub-index data for Delhi from data.gov.in
 - Temperature, humidity, wind speed and weather code from Open-Meteo
 
-The pipeline stores raw data in PostgreSQL, prevents duplicates with unique indexes and upserts, builds clean SQL views, calculates station AQI, joins weather data, and presents KPIs, rankings, map, weather relationships and data-quality checks in Streamlit.
+Local collection was prototyped in n8n. The live cloud version runs hourly on GitHub Actions, stores data in Supabase PostgreSQL, prevents duplicates with unique indexes and upserts, builds clean SQL views, calculates station AQI, joins weather data, and presents KPIs, rankings, map, weather relationships and data-quality checks in Streamlit. If data.gov.in times out from the cloud runner, the collector uses a CPCB mirror fallback and records that source in the ingestion log.
 
 ## Architecture
 
@@ -128,6 +131,8 @@ sql/
   04_delhi_aqi_weather_latest_view.sql
   05_analytics_queries.sql       Portfolio analytics queries
 docs/
+  n8n-workflow.md                Local n8n prototype and screenshots guide
+  cloud-setup-checklist.md
   setup-guide.md
   job-portfolio-guide.md
 completion-plan.md
@@ -140,11 +145,11 @@ completion-plan.md
 
 ## Limitations
 
-- Local n8n and PostgreSQL run only while the laptop is on.
+- Local n8n and local PostgreSQL run only while the laptop is on; live cloud collection runs on GitHub Actions and Supabase.
 - AQI and weather timestamps can differ by up to one hour.
 - Correlation between weather and AQI does not prove causation.
 - Longer history is needed for weekday, weekend and seasonal patterns.
-- Public deployment will use Supabase + Streamlit, with scheduled collection moved to a cloud runner.
+- If data.gov.in times out from the cloud runner, the collector uses a CPCB mirror fallback and logs that source.
 
 ## Skills demonstrated
 

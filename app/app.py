@@ -1,13 +1,4 @@
-"""Delhi Air Intelligence dashboard.
-
-Data Analyst portfolio dashboard for Delhi AQI and weather.
-
-Data options:
-1. Set DATABASE_URL to read delhi_aqi_weather_latest from PostgreSQL/Supabase.
-2. Or place a CSV export at data/latest_aqi_weather.csv.
-
-The CSV should be exported from the delhi_aqi_weather_latest view.
-"""
+"""Delhi Air Intelligence interactive dashboard."""
 
 import os
 from pathlib import Path
@@ -19,16 +10,92 @@ from sqlalchemy import create_engine
 
 st.set_page_config(page_title="Delhi Air Intelligence", layout="wide")
 
-st.title("Delhi Air Intelligence")
-st.caption("Automated AQI and weather analytics for 59 Delhi monitoring stations")
-
 CSV_PATH = Path(os.getenv("AQI_CSV_PATH", "data/latest_aqi_weather.csv"))
+# ---------------- Theme: Navy + Cream + Coral ----------------
+NAVY = "#14213D"
+NAVY_LIGHT = "#1B2A4A"
+CREAM = "#F4EDE0"
+CORAL = "#FF6B5B"
+HOT_PINK = "#FF3D8B"
+
+st.markdown(
+    f"""
+    <style>
+    .stApp {{
+        background:
+            radial-gradient(circle at 85% 0%, rgba(255,107,91,0.28), transparent 34rem),
+            radial-gradient(circle at 10% 10%, rgba(255,61,139,0.16), transparent 28rem),
+            linear-gradient(135deg, {NAVY} 0%, #0F1B3D 55%, #101A33 100%);
+        color: {CREAM};
+    }}
+    [data-testid="stSidebar"] {{
+        background: rgba(15,27,61,0.96);
+        border-right: 1px solid rgba(244,237,224,0.14);
+    }}
+    [data-testid="stSidebar"] * {{ color: {CREAM} !important; }}
+    h1, h2, h3, p, label, span {{ color: {CREAM}; }}
+    h1 {{ font-size: 3.2rem !important; letter-spacing: -0.04em; }}
+    [data-testid="stMetric"] {{
+        background: rgba(244,237,224,0.08);
+        border: 1px solid rgba(244,237,224,0.16);
+        border-radius: 22px;
+        padding: 18px;
+        box-shadow: 0 18px 45px rgba(0,0,0,0.22);
+        backdrop-filter: blur(14px);
+    }}
+    [data-testid="stMetricLabel"] {{ color: rgba(244,237,224,0.72) !important; }}
+    [data-testid="stMetricValue"] {{ color: {CREAM} !important; }}
+    [data-testid="stMetricDelta"] {{ color: {CORAL} !important; }}
+    .stButton button, .stDownloadButton button {{
+        background: {CORAL};
+        color: white;
+        border: none;
+        border-radius: 999px;
+        padding: 0.65rem 1.2rem;
+        font-weight: 700;
+    }}
+    .stButton button:hover, .stDownloadButton button:hover {{
+        background: {HOT_PINK};
+        color: white;
+    }}
+    [data-testid="stDataFrame"] {{
+        border: 1px solid rgba(244,237,224,0.16);
+        border-radius: 18px;
+        overflow: hidden;
+    }}
+
+    @media (max-width: 768px) {{
+        h1 {{ font-size: 2.15rem !important; line-height: 1.05 !important; }}
+        h2 {{ font-size: 1.45rem !important; }}
+        h3 {{ font-size: 1.2rem !important; }}
+        .block-container {{ padding: 1rem 0.85rem 2rem !important; }}
+        [data-testid="stMetric"] {{ padding: 14px !important; border-radius: 18px !important; }}
+        [data-testid="stMetricValue"] {{ font-size: 1.55rem !important; }}
+        [data-testid="column"] {{ min-width: 100% !important; flex: 1 1 100% !important; }}
+        .stButton button, .stDownloadButton button {{ width: 100% !important; }}
+    }}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+def style_chart(fig):
+    fig.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color=CREAM),
+        legend=dict(font=dict(color=CREAM)),
+        margin=dict(l=10, r=10, t=45, b=10),
+    )
+    fig.update_xaxes(gridcolor="rgba(244,237,224,0.12)", zerolinecolor="rgba(244,237,224,0.18)")
+    fig.update_yaxes(gridcolor="rgba(244,237,224,0.12)", zerolinecolor="rgba(244,237,224,0.18)")
+    return fig
+
 
 
 @st.cache_data(ttl=900)
 def load_data() -> pd.DataFrame:
-    # Streamlit Cloud secrets are read with st.secrets.
-    # Local .env/environment variable also works.
     database_url = os.getenv("DATABASE_URL")
     if not database_url:
         try:
@@ -37,14 +104,12 @@ def load_data() -> pd.DataFrame:
             database_url = None
 
     if database_url:
-        # Use psycopg2 driver, which is listed in requirements.txt.
         if database_url.startswith("postgresql://"):
             database_url = database_url.replace(
                 "postgresql://", "postgresql+psycopg2://", 1
             )
         engine = create_engine(database_url)
-        query = "SELECT * FROM delhi_aqi_weather_latest"
-        return pd.read_sql(query, engine)
+        return pd.read_sql("SELECT * FROM delhi_aqi_weather_latest", engine)
 
     if CSV_PATH.exists():
         return pd.read_csv(CSV_PATH)
@@ -54,104 +119,210 @@ def load_data() -> pd.DataFrame:
 
 df = load_data()
 
-# Convert database numeric values safely for charts and map.
+if df.empty:
+    st.title("Delhi Air Intelligence")
+    st.warning("No dashboard data found. Set DATABASE_URL in Streamlit secrets.")
+    st.stop()
+
 for column in [
-    "latitude", "longitude", "aqi", "temperature", "humidity",
-    "wind_speed", "pm25_sub_index", "pm10_sub_index",
+    "latitude",
+    "longitude",
+    "aqi",
+    "temperature",
+    "humidity",
+    "wind_speed",
+    "pm25_sub_index",
+    "pm10_sub_index",
+    "no2_sub_index",
+    "so2_sub_index",
+    "co_sub_index",
+    "ozone_sub_index",
+    "nh3_sub_index",
 ]:
     if column in df.columns:
         df[column] = pd.to_numeric(df[column], errors="coerce")
 
-if df.empty:
-    st.warning(
-        "No dashboard data found. Set DATABASE_URL for PostgreSQL/Supabase "
-        "or add data/latest_aqi_weather.csv exported from "
-        "delhi_aqi_weather_latest."
-    )
-    st.stop()
-
-# Keep only valid AQI rows for headline KPIs.
 valid = df[df["aqi_status"] == "Valid AQI"].copy()
 valid = valid.sort_values("aqi", ascending=False)
 
 latest_aqi_time = pd.to_datetime(df["aqi_observed_at"]).max()
 latest_weather_time = pd.to_datetime(df["weather_observed_at"]).max()
 
-st.write(
+st.title("Delhi Air Intelligence")
+st.caption(
+    "Interactive AQI and weather analytics for 59 Delhi monitoring stations | "
     f"Latest AQI: {latest_aqi_time:%d %b %Y, %I:%M %p} IST | "
     f"Latest weather: {latest_weather_time:%d %b %Y, %I:%M %p} IST"
 )
 
-worst = valid.iloc[0]
-cleanest = valid.iloc[-1]
+# ---------------- Sidebar filters ----------------
+st.sidebar.header("Explore Delhi AQI")
 
+search_text = st.sidebar.text_input("Search station", placeholder="Example: Anand Vihar")
+
+category_options = sorted(valid["aqi_category"].dropna().unique())
+selected_categories = st.sidebar.multiselect(
+    "AQI category",
+    category_options,
+    default=category_options,
+)
+
+pollutant_options = sorted(valid["dominant_pollutant"].dropna().unique())
+selected_pollutants = st.sidebar.multiselect(
+    "Dominant pollutant",
+    pollutant_options,
+    default=pollutant_options,
+)
+
+min_aqi = int(valid["aqi"].min())
+max_aqi = int(valid["aqi"].max())
+aqi_range = st.sidebar.slider(
+    "AQI range",
+    min_value=min_aqi,
+    max_value=max_aqi,
+    value=(min_aqi, max_aqi),
+)
+
+filtered = valid[
+    valid["aqi_category"].isin(selected_categories)
+    & valid["dominant_pollutant"].isin(selected_pollutants)
+    & valid["aqi"].between(aqi_range[0], aqi_range[1])
+].copy()
+
+if search_text:
+    filtered = filtered[
+        filtered["station"].str.contains(search_text, case=False, na=False)
+    ]
+
+if filtered.empty:
+    st.warning("No stations match these filters. Try clearing search or widening AQI range.")
+    st.stop()
+
+filtered = filtered.sort_values("aqi", ascending=False)
+worst = filtered.iloc[0]
+cleanest = filtered.iloc[-1]
+
+# ---------------- KPI cards ----------------
 col1, col2, col3, col4, col5 = st.columns(5)
-col1.metric("Delhi average AQI", int(valid["aqi"].mean()))
-col2.metric("Delhi median AQI", int(valid["aqi"].median()))
+col1.metric("Average AQI", int(filtered["aqi"].mean()))
+col2.metric("Median AQI", int(filtered["aqi"].median()))
 col3.metric("Highest AQI", int(worst["aqi"]), worst["station"])
-col4.metric("Lowest valid AQI", int(cleanest["aqi"]), cleanest["station"])
-col5.metric("Valid stations", f"{len(valid)}/{len(df)}")
+col4.metric("Lowest AQI", int(cleanest["aqi"]), cleanest["station"])
+col5.metric("Stations shown", f"{len(filtered)}/{len(valid)}")
+
+# ---------------- Key findings ----------------
+category_counts = filtered["aqi_category"].value_counts()
+dominant_counts = filtered["dominant_pollutant"].value_counts()
 
 st.subheader("Key findings")
-category_counts = valid["aqi_category"].value_counts()
-dominant_counts = valid["dominant_pollutant"].value_counts()
-
 st.write(
-    f"- Most stations are in **{category_counts.index[0]}** category "
+    f"- Most shown stations are in **{category_counts.index[0]}** category "
     f"({category_counts.iloc[0]} stations)."
 )
 st.write(
-    f"- Dominant pollutant at most stations is "
+    f"- Dominant pollutant at most shown stations is "
     f"**{dominant_counts.index[0]}** ({dominant_counts.iloc[0]} stations)."
 )
+st.write(f"- Worst shown station is **{worst['station']}** with AQI **{int(worst['aqi'])}**.")
 st.write(
-    f"- Worst station is **{worst['station']}** with AQI "
-    f"**{int(worst['aqi'])}**."
-)
-st.write(
-    f"- Cleanest valid station is **{cleanest['station']}** with AQI "
-    f"**{int(cleanest['aqi'])}**."
+    f"- Cleanest shown station is **{cleanest['station']}** "
+    f"with AQI **{int(cleanest['aqi'])}**."
 )
 
+# ---------------- Charts ----------------
 left, right = st.columns(2)
 
 with left:
     st.subheader("Most polluted stations")
-    top10 = valid.head(10).sort_values("aqi")
+    top10 = filtered.head(10).sort_values("aqi")
     fig = px.bar(
         top10,
         x="aqi",
         y="station",
         orientation="h",
         color="aqi_category",
+        color_discrete_map={"Moderate": "#F4EDE0", "Poor": "#FF6B5B", "Very Poor": "#FF3D8B", "Severe": "#B5179E"},
         hover_data=["dominant_pollutant", "temperature", "humidity", "wind_speed"],
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(style_chart(fig), use_container_width=True)
 
 with right:
     st.subheader("AQI category distribution")
     category_df = (
-        valid["aqi_category"]
+        filtered["aqi_category"]
         .value_counts()
         .rename_axis("aqi_category")
         .reset_index(name="stations")
     )
-    fig = px.bar(category_df, x="aqi_category", y="stations")
-    st.plotly_chart(fig, use_container_width=True)
+    fig = px.pie(category_df, names="aqi_category", values="stations", hole=0.45, color="aqi_category", color_discrete_map={"Moderate": "#F4EDE0", "Poor": "#FF6B5B", "Very Poor": "#FF3D8B", "Severe": "#B5179E"})
+    st.plotly_chart(style_chart(fig), use_container_width=True)
 
+# ---------------- Interactive map ----------------
 st.subheader("Station map")
-map_df = valid.dropna(subset=["latitude", "longitude"]).copy()
-if not map_df.empty:
-    # Simple built-in Streamlit map. Reliable across Plotly versions.
+st.caption("Hover on a station point to see AQI, category, pollutant and weather.")
+map_df = filtered.dropna(subset=["latitude", "longitude"]).copy()
+
+try:
+    fig = px.scatter_map(
+        map_df,
+        lat="latitude",
+        lon="longitude",
+        color="aqi",
+        color_continuous_scale=["#F4EDE0", "#FF6B5B", "#FF3D8B"],
+        size="aqi",
+        hover_name="station",
+        hover_data=["aqi_category", "dominant_pollutant", "temperature", "humidity"],
+        zoom=9,
+        center={"lat": 28.61, "lon": 77.20},
+        height=560,
+    )
+    fig.update_layout(map_style="open-street-map", margin=dict(l=0, r=0, t=0, b=0))
+    st.plotly_chart(style_chart(fig), use_container_width=True)
+except Exception:
     st.map(
         map_df.rename(columns={"latitude": "lat", "longitude": "lon"}),
         latitude="lat",
         longitude="lon",
         size="aqi",
-        zoom=9,
-        height=550,
+        zoom=10,
+        height=560,
     )
 
+# ---------------- Station detail ----------------
+st.subheader("Station detail")
+selected_station = st.selectbox("Select a station", filtered["station"].tolist())
+station_row = filtered[filtered["station"] == selected_station].iloc[0]
+
+c1, c2, c3, c4 = st.columns(4)
+c1.metric("AQI", int(station_row["aqi"]), station_row["aqi_category"])
+c2.metric("Dominant pollutant", station_row["dominant_pollutant"])
+c3.metric("Temperature", f"{station_row['temperature']:.1f} °C")
+c4.metric("Humidity", f"{station_row['humidity']:.0f}%")
+
+pollutant_df = pd.DataFrame(
+    {
+        "pollutant": ["PM2.5", "PM10", "NO2", "SO2", "CO", "OZONE", "NH3"],
+        "sub_index": [
+            station_row.get("pm25_sub_index"),
+            station_row.get("pm10_sub_index"),
+            station_row.get("no2_sub_index"),
+            station_row.get("so2_sub_index"),
+            station_row.get("co_sub_index"),
+            station_row.get("ozone_sub_index"),
+            station_row.get("nh3_sub_index"),
+        ],
+    }
+).dropna()
+
+fig = px.bar(
+    pollutant_df,
+    x="pollutant",
+    y="sub_index",
+    title=f"Pollutant sub-indices at {selected_station}",
+)
+st.plotly_chart(style_chart(fig), use_container_width=True)
+
+# ---------------- Weather relationship ----------------
 st.subheader("Weather relationship")
 st.caption("Correlation shows relationship only. It does not prove cause.")
 weather_col = st.selectbox(
@@ -159,15 +330,16 @@ weather_col = st.selectbox(
     ["wind_speed", "humidity", "temperature"],
 )
 fig = px.scatter(
-    valid,
+    filtered,
     x=weather_col,
     y="aqi",
     color="aqi_category",
+    color_discrete_map={"Moderate": "#F4EDE0", "Poor": "#FF6B5B", "Very Poor": "#FF3D8B", "Severe": "#B5179E"},
     hover_name="station",
 )
-st.plotly_chart(fig, use_container_width=True)
+st.plotly_chart(style_chart(fig), use_container_width=True)
 
-corr = valid[["aqi", "wind_speed", "humidity", "temperature"]].corr()["aqi"]
+corr = filtered[["aqi", "wind_speed", "humidity", "temperature"]].corr()["aqi"]
 st.write(
     "Correlation with AQI: "
     f"wind speed {corr['wind_speed']:.2f}, "
@@ -175,6 +347,7 @@ st.write(
     f"temperature {corr['temperature']:.2f}."
 )
 
+# ---------------- Table + download ----------------
 st.subheader("Latest station data")
 show_cols = [
     "station",
@@ -188,8 +361,16 @@ show_cols = [
     "pm25_sub_index",
     "pm10_sub_index",
 ]
-st.dataframe(valid[show_cols], use_container_width=True)
+st.dataframe(filtered[show_cols], use_container_width=True)
 
+st.download_button(
+    "Download filtered station data as CSV",
+    data=filtered[show_cols].to_csv(index=False),
+    file_name="delhi_aqi_filtered.csv",
+    mime="text/csv",
+)
+
+# ---------------- Data quality ----------------
 st.subheader("Data quality")
 insufficient = df[df["aqi_status"] != "Valid AQI"]
 st.write(f"Valid AQI stations: {len(valid)}")
