@@ -29,7 +29,12 @@ CSV_PATH = Path(os.getenv("AQI_CSV_PATH", "data/latest_aqi_weather.csv"))
 def load_data() -> pd.DataFrame:
     # Streamlit Cloud secrets are read with st.secrets.
     # Local .env/environment variable also works.
-    database_url = os.getenv("DATABASE_URL") or st.secrets.get("DATABASE_URL")
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        try:
+            database_url = st.secrets.get("DATABASE_URL")
+        except Exception:
+            database_url = None
 
     if database_url:
         # Use psycopg2 driver, which is listed in requirements.txt.
@@ -49,6 +54,14 @@ def load_data() -> pd.DataFrame:
 
 df = load_data()
 
+# Convert database numeric values safely for charts and map.
+for column in [
+    "latitude", "longitude", "aqi", "temperature", "humidity",
+    "wind_speed", "pm25_sub_index", "pm10_sub_index",
+]:
+    if column in df.columns:
+        df[column] = pd.to_numeric(df[column], errors="coerce")
+
 if df.empty:
     st.warning(
         "No dashboard data found. Set DATABASE_URL for PostgreSQL/Supabase "
@@ -65,7 +78,8 @@ latest_aqi_time = pd.to_datetime(df["aqi_observed_at"]).max()
 latest_weather_time = pd.to_datetime(df["weather_observed_at"]).max()
 
 st.write(
-    f"Latest AQI: {latest_aqi_time} | Latest weather: {latest_weather_time}"
+    f"Latest AQI: {latest_aqi_time:%d %b %Y, %I:%M %p} IST | "
+    f"Latest weather: {latest_weather_time:%d %b %Y, %I:%M %p} IST"
 )
 
 worst = valid.iloc[0]
@@ -150,7 +164,6 @@ fig = px.scatter(
     y="aqi",
     color="aqi_category",
     hover_name="station",
-    trendline="ols",
 )
 st.plotly_chart(fig, use_container_width=True)
 
