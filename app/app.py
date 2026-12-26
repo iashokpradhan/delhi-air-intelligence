@@ -128,19 +128,15 @@ with right:
 st.subheader("Station map")
 map_df = valid.dropna(subset=["latitude", "longitude"]).copy()
 if not map_df.empty:
-    fig = px.scatter_mapbox(
-        map_df,
-        lat="latitude",
-        lon="longitude",
-        color="aqi",
+    # Simple built-in Streamlit map. Reliable across Plotly versions.
+    st.map(
+        map_df.rename(columns={"latitude": "lat", "longitude": "lon"}),
+        latitude="lat",
+        longitude="lon",
         size="aqi",
-        hover_name="station",
-        hover_data=["aqi_category", "dominant_pollutant", "temperature", "humidity"],
         zoom=9,
         height=550,
     )
-    fig.update_layout(mapbox_style="open-street-map", margin=dict(l=0, r=0, t=0, b=0))
-    st.plotly_chart(fig, use_container_width=True)
 
 st.subheader("Weather relationship")
 st.caption("Correlation shows relationship only. It does not prove cause.")
