@@ -27,7 +27,9 @@ CSV_PATH = Path(os.getenv("AQI_CSV_PATH", "data/latest_aqi_weather.csv"))
 
 @st.cache_data(ttl=900)
 def load_data() -> pd.DataFrame:
-    database_url = os.getenv("DATABASE_URL")
+    # Streamlit Cloud secrets are read with st.secrets.
+    # Local .env/environment variable also works.
+    database_url = os.getenv("DATABASE_URL") or st.secrets.get("DATABASE_URL")
 
     if database_url:
         engine = create_engine(database_url)
