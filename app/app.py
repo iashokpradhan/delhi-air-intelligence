@@ -44,7 +44,7 @@ st.markdown(
         backdrop-filter: blur(14px);
     }}
     [data-testid="stMetricLabel"] {{ color: rgba(244,237,224,0.72) !important; }}
-    [data-testid="stMetricValue"] {{ color: {CREAM} !important; }}
+    [data-testid="stMetricValue"] {{ color: {CREAM} !important; font-size: 2rem !important; }}
     [data-testid="stMetricDelta"] {{ color: {CORAL} !important; }}
     .stButton button, .stDownloadButton button {{
         background: {CORAL};
@@ -203,12 +203,14 @@ worst = filtered.iloc[0]
 cleanest = filtered.iloc[-1]
 
 # ---------------- KPI cards ----------------
-col1, col2, col3, col4, col5 = st.columns(5)
+col1, col2, col3 = st.columns(3)
 col1.metric("Average AQI", int(filtered["aqi"].mean()))
 col2.metric("Median AQI", int(filtered["aqi"].median()))
-col3.metric("Highest AQI", int(worst["aqi"]), worst["station"])
-col4.metric("Lowest AQI", int(cleanest["aqi"]), cleanest["station"])
-col5.metric("Stations shown", f"{len(filtered)}/{len(valid)}")
+col3.metric("Stations shown", f"{len(filtered)}/{len(valid)}")
+
+col4, col5 = st.columns(2)
+col4.metric("Highest AQI", int(worst["aqi"]), worst["station"].split(",")[0])
+col5.metric("Lowest AQI", int(cleanest["aqi"]), cleanest["station"].split(",")[0])
 
 # ---------------- Key findings ----------------
 category_counts = filtered["aqi_category"].value_counts()
@@ -230,7 +232,7 @@ st.write(
 )
 
 # ---------------- Charts ----------------
-left, right = st.columns(2)
+left, right = st.columns([1.35, 1])
 
 with left:
     st.subheader("Most polluted stations")
@@ -339,13 +341,16 @@ fig = px.scatter(
 )
 st.plotly_chart(style_chart(fig), use_container_width=True)
 
-corr = filtered[["aqi", "wind_speed", "humidity", "temperature"]].corr()["aqi"]
-st.write(
-    "Correlation with AQI: "
-    f"wind speed {corr['wind_speed']:.2f}, "
-    f"humidity {corr['humidity']:.2f}, "
-    f"temperature {corr['temperature']:.2f}."
-)
+if len(filtered) >= 3:
+    corr = filtered[["aqi", "wind_speed", "humidity", "temperature"]].corr()["aqi"]
+    st.write(
+        "Correlation with AQI: "
+        f"wind speed {corr['wind_speed']:.2f}, "
+        f"humidity {corr['humidity']:.2f}, "
+        f"temperature {corr['temperature']:.2f}."
+    )
+else:
+    st.write("Select at least 3 stations to calculate correlation.")
 
 # ---------------- Table + download ----------------
 st.subheader("Latest station data")
