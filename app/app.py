@@ -32,6 +32,11 @@ def load_data() -> pd.DataFrame:
     database_url = os.getenv("DATABASE_URL") or st.secrets.get("DATABASE_URL")
 
     if database_url:
+        # Use psycopg2 driver, which is listed in requirements.txt.
+        if database_url.startswith("postgresql://"):
+            database_url = database_url.replace(
+                "postgresql://", "postgresql+psycopg2://", 1
+            )
         engine = create_engine(database_url)
         query = "SELECT * FROM delhi_aqi_weather_latest"
         return pd.read_sql(query, engine)
