@@ -10,6 +10,7 @@ Required environment variables:
 """
 
 import os
+import time
 from datetime import datetime, timezone
 
 import psycopg2
@@ -21,6 +22,22 @@ CPCB_URL = (
     "3b01bcb8-0b14-4abf-b6f2-c1bfd384ba69"
 )
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
+
+
+def get_with_retry(url, params):
+    """Try an API call 3 times before failing."""
+    last_error = None
+    for attempt in range(1, 4):
+        try:
+            response = requests.get(url, params=params, timeout=60)
+            response.raise_for_status()
+            return response
+        except requests.RequestException as error:
+            last_error = error
+            print(f"API attempt {attempt} failed: {error}")
+            if attempt < 3:
+                time.sleep(10)
+    raise last_error
 
 
 def chunks(items, size):
@@ -44,17 +61,15 @@ def log_run(cur, source, received, inserted, status="success", error=None):
 
 def collect_aqi(cur):
     """Fetch Delhi AQI records and upsert into aqi_raw."""
-    response = requests.get(
+    response = get_with_retry(
         CPCB_URL,
-        params={
+        {
             "api-key": os.environ["DATA_GOV_IN_API_KEY"],
             "format": "json",
             "limit": 1000,
             "filters[state]": "Delhi",
         },
-        timeout=60,
     )
-    response.raise_for_status()
     records = response.json().get("records", [])
 
     rows = [
@@ -117,9 +132,9 @@ def collect_weather(cur, aqi_records):
     # Open-Meteo accepts multiple coordinates.
     # 59 stations need only 2 calls when chunk size is 50.
     for group in chunks(station_list, 50):
-        response = requests.get(
+        response = get_with_retry(
             OPEN_METEO_URL,
-            params={
+            {
                 "latitude": ",".join(str(s["latitude"]) for s in group),
                 "longitude": ",".join(str(s["longitude"]) for s in group),
                 "current": (
@@ -128,9 +143,7 @@ def collect_weather(cur, aqi_records):
                 ),
                 "timezone": "Asia/Kolkata",
             },
-            timeout=60,
         )
-        response.raise_for_status()
         data = response.json()
         weather_list = data if isinstance(data, list) else [data]
 
