@@ -1,0 +1,190 @@
+"""Hourly cloud collector for Delhi Air Intelligence.
+
+This script replaces local n8n for cloud deployment.
+It collects CPCB AQI data and Open-Meteo weather data,
+then upserts both into Supabase/PostgreSQL.
+
+Required environment variables:
+- DATABASE_URL
+- DATA_GOV_IN_API_KEY
+"""
+
+import os
+from datetime import datetime, timezone
+
+import psycopg2
+import requests
+from psycopg2.extras import execute_values
+
+CPCB_URL = (
+    "https://api.data.gov.in/resource/"
+    "3b01bcb8-0b14-4abf-b6f2-c1bfd384ba69"
+)
+OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
+
+
+def chunks(items, size):
+    """Split a list into small groups."""
+    for i in range(0, len(items), size):
+        yield items[i : i + size]
+
+
+def log_run(cur, source, received, inserted, status="success", error=None):
+    """Save one automation log row."""
+    cur.execute(
+        """
+        INSERT INTO ingestion_log
+            (source, state, execution_time, records_received,
+             records_inserted, status, error_message)
+        VALUES (%s, 'Delhi', NOW(), %s, %s, %s, %s)
+        """,
+        (source, received, inserted, status, error),
+    )
+
+
+def collect_aqi(cur):
+    """Fetch Delhi AQI records and upsert into aqi_raw."""
+    response = requests.get(
+        CPCB_URL,
+        params={
+            "api-key": os.environ["DATA_GOV_IN_API_KEY"],
+            "format": "json",
+            "limit": 1000,
+            "filters[state]": "Delhi",
+        },
+        timeout=60,
+    )
+    response.raise_for_status()
+    records = response.json().get("records", [])
+
+    rows = [
+        (
+            r.get("country"),
+            r.get("state"),
+            r.get("city"),
+            r.get("station"),
+            r.get("last_update"),
+            r.get("latitude"),
+            r.get("longitude"),
+            r.get("pollutant_id"),
+            r.get("pollutant_min"),
+            r.get("pollutant_max"),
+            r.get("pollutant_avg"),
+        )
+        for r in records
+    ]
+
+    execute_values(
+        cur,
+        """
+        INSERT INTO aqi_raw
+            (country, state, city, station, last_update, latitude,
+             longitude, pollutant_id, min_value, max_value, avg_value)
+        VALUES %s
+        ON CONFLICT (state, station, last_update, pollutant_id)
+        DO UPDATE SET
+            country = EXCLUDED.country,
+            city = EXCLUDED.city,
+            latitude = EXCLUDED.latitude,
+            longitude = EXCLUDED.longitude,
+            min_value = EXCLUDED.min_value,
+            max_value = EXCLUDED.max_value,
+            avg_value = EXCLUDED.avg_value,
+            loaded_at = NOW()
+        """,
+        rows,
+    )
+    log_run(cur, "CPCB data.gov.in", len(rows), len(rows))
+    return records
+
+
+def collect_weather(cur, aqi_records):
+    """Fetch weather for unique Delhi stations and upsert into weather_raw."""
+    stations = {}
+    for r in aqi_records:
+        station = (r.get("station") or "").strip()
+        if station and r.get("latitude") and r.get("longitude"):
+            stations[station] = {
+                "station": station,
+                "city": r.get("city"),
+                "latitude": float(r["latitude"]),
+                "longitude": float(r["longitude"]),
+            }
+
+    station_list = list(stations.values())
+    rows = []
+
+    # Open-Meteo accepts multiple coordinates.
+    # 59 stations need only 2 calls when chunk size is 50.
+    for group in chunks(station_list, 50):
+        response = requests.get(
+            OPEN_METEO_URL,
+            params={
+                "latitude": ",".join(str(s["latitude"]) for s in group),
+                "longitude": ",".join(str(s["longitude"]) for s in group),
+                "current": (
+                    "temperature_2m,relative_humidity_2m,"
+                    "wind_speed_10m,weather_code"
+                ),
+                "timezone": "Asia/Kolkata",
+            },
+            timeout=60,
+        )
+        response.raise_for_status()
+        data = response.json()
+        weather_list = data if isinstance(data, list) else [data]
+
+        for station, weather in zip(group, weather_list):
+            current = weather["current"]
+            rows.append(
+                (
+                    station["station"],
+                    "Delhi",
+                    station["city"],
+                    station["latitude"],
+                    station["longitude"],
+                    current["temperature_2m"],
+                    current["relative_humidity_2m"],
+                    current["wind_speed_10m"],
+                    current["weather_code"],
+                    current["time"],
+                )
+            )
+
+    execute_values(
+        cur,
+        """
+        INSERT INTO weather_raw
+            (station, state, city, latitude, longitude, temperature,
+             humidity, wind_speed, weather_code, observed_at)
+        VALUES %s
+        ON CONFLICT (station, observed_at)
+        DO UPDATE SET
+            temperature = EXCLUDED.temperature,
+            humidity = EXCLUDED.humidity,
+            wind_speed = EXCLUDED.wind_speed,
+            weather_code = EXCLUDED.weather_code,
+            loaded_at = NOW()
+        """,
+        rows,
+    )
+    log_run(cur, "Open-Meteo", len(rows), len(rows))
+    return len(rows)
+
+
+def main():
+    conn = psycopg2.connect(os.environ["DATABASE_URL"])
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                aqi_records = collect_aqi(cur)
+                weather_count = collect_weather(cur, aqi_records)
+        print(f"Done. AQI records: {len(aqi_records)}")
+        print(f"Done. Weather records: {weather_count}")
+        print(f"Finished at: {datetime.now(timezone.utc).isoformat()}")
+    finally:
+        conn.close()
+
+
+if __name__ == "__main__":
+    main()
