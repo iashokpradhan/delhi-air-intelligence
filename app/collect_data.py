@@ -11,7 +11,7 @@ Required environment variables:
 
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import psycopg2
 import requests
@@ -22,20 +22,22 @@ CPCB_URL = (
     "3b01bcb8-0b14-4abf-b6f2-c1bfd384ba69"
 )
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
+# Free CPCB mirror used only if data.gov.in times out from cloud.
+CPCB_MIRROR_URL = "https://india-air-quality-api.vercel.app/v1/aqi/latest"
 
 
-def get_with_retry(url, params):
-    """Try an API call 3 times before failing."""
+def get_with_retry(url, params, attempts=3, timeout=60):
+    """Try an API call a few times before failing."""
     last_error = None
-    for attempt in range(1, 4):
+    for attempt in range(1, attempts + 1):
         try:
-            response = requests.get(url, params=params, timeout=60)
+            response = requests.get(url, params=params, timeout=timeout)
             response.raise_for_status()
             return response
         except requests.RequestException as error:
             last_error = error
             print(f"API attempt {attempt} failed: {error}")
-            if attempt < 3:
+            if attempt < attempts:
                 time.sleep(10)
     raise last_error
 
@@ -59,18 +61,68 @@ def log_run(cur, source, received, inserted, status="success", error=None):
     )
 
 
+def fetch_aqi_records():
+    """Fetch CPCB records, with a free mirror fallback for cloud timeouts."""
+    try:
+        response = get_with_retry(
+            CPCB_URL,
+            {
+                "api-key": os.environ["DATA_GOV_IN_API_KEY"],
+                "format": "json",
+                "limit": 1000,
+                "filters[state]": "Delhi",
+            },
+            attempts=1,
+            timeout=25,
+        )
+        return response.json().get("records", []), "CPCB data.gov.in"
+    except requests.RequestException as error:
+        print(f"data.gov.in failed, using CPCB mirror: {error}")
+
+    response = get_with_retry(
+        CPCB_MIRROR_URL,
+        {"city": "Delhi", "limit": 100},
+        attempts=3,
+        timeout=30,
+    )
+    stations = response.json().get("data", [])
+    pollutant_names = {
+        "pm25": "PM2.5",
+        "pm10": "PM10",
+        "no2": "NO2",
+        "so2": "SO2",
+        "co": "CO",
+        "o3": "OZONE",
+        "nh3": "NH3",
+    }
+    records = []
+    for station in stations:
+        hour_utc = datetime.fromisoformat(station["hour"].replace("Z", "+00:00"))
+        hour_ist = hour_utc.astimezone(timezone(timedelta(hours=5, minutes=30)))
+        last_update = hour_ist.strftime("%d-%m-%Y %H:%M:%S")
+        for key, pollutant_id in pollutant_names.items():
+            value = station.get("pollutants", {}).get(key)
+            records.append(
+                {
+                    "country": "India",
+                    "state": station.get("state", "Delhi"),
+                    "city": station.get("city", "Delhi"),
+                    "station": station.get("name"),
+                    "last_update": last_update,
+                    "latitude": str(station.get("lat")),
+                    "longitude": str(station.get("lon")),
+                    "pollutant_id": pollutant_id,
+                    "pollutant_min": None,
+                    "pollutant_max": None,
+                    "pollutant_avg": "NA" if value is None else str(value),
+                }
+            )
+    return records, "CPCB mirror fallback"
+
+
 def collect_aqi(cur):
     """Fetch Delhi AQI records and upsert into aqi_raw."""
-    response = get_with_retry(
-        CPCB_URL,
-        {
-            "api-key": os.environ["DATA_GOV_IN_API_KEY"],
-            "format": "json",
-            "limit": 1000,
-            "filters[state]": "Delhi",
-        },
-    )
-    records = response.json().get("records", [])
+    records, source = fetch_aqi_records()
 
     rows = [
         (
@@ -109,7 +161,7 @@ def collect_aqi(cur):
         """,
         rows,
     )
-    log_run(cur, "CPCB data.gov.in", len(rows), len(rows))
+    log_run(cur, source, len(rows), len(rows))
     return records
 
 
