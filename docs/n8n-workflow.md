@@ -49,11 +49,17 @@ This keeps the dashboard updated even when the laptop is off. If data.gov.in tim
 
 ## Screenshots
 
-Add screenshots here after exporting them from local n8n:
+### Full workflow
 
-- `docs/images/n8n-workflow-overview.png` — full workflow canvas
-- `docs/images/n8n-aqi-branch.png` — CPCB AQI branch and upsert
-- `docs/images/n8n-weather-branch.png` — station chunking, Open-Meteo call, merge/code and upsert
-- `docs/images/n8n-ingestion-log.png` — ingestion log rows in PostgreSQL/pgAdmin
+![n8n workflow overview](images/n8n-workflow-overview.png)
+
+### CPCB AQI branch
+
+![n8n AQI branch](images/n8n-aqi-branch.png)
+
+### Weather branch
+
+![n8n weather branch](images/n8n-weather-branch.png)
+
 
 Before committing screenshots, check that no API key, database password or credential value is visible.

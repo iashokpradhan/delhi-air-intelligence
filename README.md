@@ -5,6 +5,25 @@ Automated AQI and weather analytics pipeline for 59 Delhi monitoring stations, b
 **Live dashboard:** https://dehli-air-intelligence.streamlit.app/  
 **GitHub repository:** https://github.com/iashokpradhan/dehli-air-intelligence
 
+## Automation proof
+
+This project was first prototyped in **n8n** to design the hourly automation visually, then deployed to free cloud services for live updates.
+
+![n8n workflow overview](docs/images/n8n-workflow-overview.png)
+
+Automation skills demonstrated:
+
+- Hourly schedule trigger
+- REST API collection from CPCB/data.gov.in and Open-Meteo
+- Multi-coordinate API calls: 59 weather stations in 2 calls
+- SQL station chunking and merge logic
+- PostgreSQL upserts with duplicate protection
+- Ingestion logging for monitoring records received/inserted
+- Cloud deployment with GitHub Actions, Supabase and Streamlit
+- Fallback handling when the official API times out
+
+Detailed n8n explanation and branch screenshots: [docs/n8n-workflow.md](docs/n8n-workflow.md)
+
 ## Problem
 
 Delhi air quality changes every hour, but raw CPCB data is difficult to use directly:
