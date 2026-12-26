@@ -145,8 +145,8 @@ for column in [
 valid = df[df["aqi_status"] == "Valid AQI"].copy()
 valid = valid.sort_values("aqi", ascending=False)
 
-latest_aqi_time = pd.to_datetime(df["aqi_observed_at"]).max()
-latest_weather_time = pd.to_datetime(df["weather_observed_at"]).max()
+latest_aqi_time = pd.to_datetime(df["aqi_observed_at"], utc=True).dt.tz_convert("Asia/Kolkata").dt.tz_localize(None).max()
+latest_weather_time = pd.to_datetime(df["weather_observed_at"], utc=True).dt.tz_convert("Asia/Kolkata").dt.tz_localize(None).max()
 
 st.title("Delhi Air Intelligence")
 st.caption(

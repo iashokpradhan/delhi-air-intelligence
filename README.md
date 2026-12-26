@@ -52,15 +52,17 @@ CPCB AQI API (data.gov.in)      Open-Meteo Weather API
           |                               |
           +---------------+---------------+
                           |
-                  n8n hourly schedule
+        GitHub Actions hourly Python collector
                           |
-              PostgreSQL raw tables
-              aqi_raw + weather_raw
+              Supabase PostgreSQL raw tables
+              aqi_raw + weather_raw + ingestion_log
                           |
               SQL clean views + AQI logic
       delhi_aqi_clean + delhi_aqi_weather_latest
                           |
               Streamlit analytics dashboard
+
+Local prototype: n8n workflow with the same schedule, API, upsert and logging design.
 ```
 
 ## Key engineering decisions
@@ -154,7 +156,6 @@ docs/
   cloud-setup-checklist.md
   setup-guide.md
   job-portfolio-guide.md
-completion-plan.md
 ```
 
 ## Data sources and attribution

@@ -212,7 +212,7 @@ def collect_weather(cur, aqi_records):
                     current["relative_humidity_2m"],
                     current["wind_speed_10m"],
                     current["weather_code"],
-                    current["time"],
+                    current["time"] + "+05:30",
                 )
             )
 
@@ -240,10 +240,18 @@ def collect_weather(cur, aqi_records):
 def main():
     conn = psycopg2.connect(os.environ["DATABASE_URL"])
     try:
-        with conn:
-            with conn.cursor() as cur:
-                aqi_records = collect_aqi(cur)
-                weather_count = collect_weather(cur, aqi_records)
+        try:
+            with conn:
+                with conn.cursor() as cur:
+                    aqi_records = collect_aqi(cur)
+                    weather_count = collect_weather(cur, aqi_records)
+        except Exception as error:
+            # Log failure in a separate transaction so monitoring shows errors too.
+            conn.rollback()
+            with conn:
+                with conn.cursor() as cur:
+                    log_run(cur, "Hourly collector", 0, 0, "failed", str(error)[:1000])
+            raise
         print(f"Done. AQI records: {len(aqi_records)}")
         print(f"Done. Weather records: {weather_count}")
         print(f"Finished at: {datetime.now(timezone.utc).isoformat()}")

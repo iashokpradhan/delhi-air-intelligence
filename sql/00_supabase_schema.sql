@@ -57,7 +57,7 @@ WITH clean_readings AS (
         state,
         latitude::numeric AS latitude,
         longitude::numeric AS longitude,
-        TO_TIMESTAMP(last_update, 'DD-MM-YYYY HH24:MI:SS') AS observed_at,
+        TO_TIMESTAMP(last_update, 'DD-MM-YYYY HH24:MI:SS')::timestamp AT TIME ZONE 'Asia/Kolkata' AS observed_at,
         pollutant_id,
         NULLIF(TRIM(avg_value), 'NA')::numeric AS sub_index,
         loaded_at
