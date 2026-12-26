@@ -15,16 +15,16 @@ CSV_PATH = Path(os.getenv("AQI_CSV_PATH", "data/latest_aqi_weather.csv"))
 NAVY = "#14213D"
 NAVY_LIGHT = "#1B2A4A"
 CREAM = "#F4EDE0"
-CORAL = "#FF6B5B"
-HOT_PINK = "#FF3D8B"
+CORAL = "#E86A5E"
+HOT_PINK = "#C94F6D"
 
 st.markdown(
     f"""
     <style>
     .stApp {{
         background:
-            radial-gradient(circle at 85% 0%, rgba(255,107,91,0.28), transparent 34rem),
-            radial-gradient(circle at 10% 10%, rgba(255,61,139,0.16), transparent 28rem),
+            radial-gradient(circle at 85% 0%, rgba(232,106,94,0.20), transparent 34rem),
+            radial-gradient(circle at 10% 10%, rgba(244,237,224,0.10), transparent 28rem),
             linear-gradient(135deg, {NAVY} 0%, #0F1B3D 55%, #101A33 100%);
         color: {CREAM};
     }}
@@ -34,16 +34,16 @@ st.markdown(
     }}
     [data-testid="stSidebar"] * {{ color: {CREAM} !important; }}
     h1, h2, h3, p, label, span {{ color: {CREAM}; }}
-    h1 {{ font-size: 3.2rem !important; letter-spacing: -0.04em; }}
+    h1 {{ font-family: Georgia, "Times New Roman", serif !important; font-size: 3.6rem !important; font-weight: 500 !important; letter-spacing: -0.035em; }} h2, h3 {{ font-family: Georgia, "Times New Roman", serif !important; font-weight: 500 !important; letter-spacing: -0.02em; }}
     [data-testid="stMetric"] {{
         background: rgba(244,237,224,0.08);
         border: 1px solid rgba(244,237,224,0.16);
-        border-radius: 22px;
+        border-radius: 16px;
         padding: 18px;
-        box-shadow: 0 18px 45px rgba(0,0,0,0.22);
+        box-shadow: 0 14px 36px rgba(0,0,0,0.18);
         backdrop-filter: blur(14px);
     }}
-    [data-testid="stMetricLabel"] {{ color: rgba(244,237,224,0.72) !important; }}
+    [data-testid="stMetricLabel"] {{ color: rgba(244,237,224,0.72) !important; text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.72rem !important; }}
     [data-testid="stMetricValue"] {{ color: {CREAM} !important; font-size: 2rem !important; }}
     [data-testid="stMetricDelta"] {{ color: {CORAL} !important; }}
     .stButton button, .stDownloadButton button {{
@@ -212,6 +212,11 @@ col4, col5 = st.columns(2)
 col4.metric("Highest AQI", int(worst["aqi"]), worst["station"].split(",")[0])
 col5.metric("Lowest AQI", int(cleanest["aqi"]), cleanest["station"].split(",")[0])
 
+w1, w2, w3 = st.columns(3)
+w1.metric("Average temperature", f"{filtered['temperature'].mean():.1f} °C")
+w2.metric("Average humidity", f"{filtered['humidity'].mean():.0f}%")
+w3.metric("Average wind speed", f"{filtered['wind_speed'].mean():.1f} km/h")
+
 # ---------------- Key findings ----------------
 category_counts = filtered["aqi_category"].value_counts()
 dominant_counts = filtered["dominant_pollutant"].value_counts()
@@ -243,7 +248,7 @@ with left:
         y="station",
         orientation="h",
         color="aqi_category",
-        color_discrete_map={"Moderate": "#F4EDE0", "Poor": "#FF6B5B", "Very Poor": "#FF3D8B", "Severe": "#B5179E"},
+        color_discrete_map={"Moderate": "#F4EDE0", "Poor": "#E86A5E", "Very Poor": "#C94F6D", "Severe": "#B5179E"},
         hover_data=["dominant_pollutant", "temperature", "humidity", "wind_speed"],
     )
     st.plotly_chart(style_chart(fig), use_container_width=True)
@@ -256,7 +261,7 @@ with right:
         .rename_axis("aqi_category")
         .reset_index(name="stations")
     )
-    fig = px.pie(category_df, names="aqi_category", values="stations", hole=0.45, color="aqi_category", color_discrete_map={"Moderate": "#F4EDE0", "Poor": "#FF6B5B", "Very Poor": "#FF3D8B", "Severe": "#B5179E"})
+    fig = px.pie(category_df, names="aqi_category", values="stations", hole=0.45, color="aqi_category", color_discrete_map={"Moderate": "#F4EDE0", "Poor": "#E86A5E", "Very Poor": "#C94F6D", "Severe": "#B5179E"})
     st.plotly_chart(style_chart(fig), use_container_width=True)
 
 # ---------------- Interactive map ----------------
@@ -270,7 +275,7 @@ try:
         lat="latitude",
         lon="longitude",
         color="aqi",
-        color_continuous_scale=["#F4EDE0", "#FF6B5B", "#FF3D8B"],
+        color_continuous_scale=["#F4EDE0", "#E86A5E", "#C94F6D"],
         size="aqi",
         hover_name="station",
         hover_data=["aqi_category", "dominant_pollutant", "temperature", "humidity"],
@@ -336,7 +341,7 @@ fig = px.scatter(
     x=weather_col,
     y="aqi",
     color="aqi_category",
-    color_discrete_map={"Moderate": "#F4EDE0", "Poor": "#FF6B5B", "Very Poor": "#FF3D8B", "Severe": "#B5179E"},
+    color_discrete_map={"Moderate": "#F4EDE0", "Poor": "#E86A5E", "Very Poor": "#C94F6D", "Severe": "#B5179E"},
     hover_name="station",
 )
 st.plotly_chart(style_chart(fig), use_container_width=True)
