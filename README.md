@@ -3,7 +3,7 @@
 Automated AQI and weather analytics pipeline for 59 Delhi monitoring stations, built as a Data Analyst + Automation portfolio project.
 
 **Live dashboard:** https://dehli-air-intelligence.streamlit.app/  
-**GitHub repository:** https://github.com/iashokpradhan/dehli-air-intelligence
+**GitHub repository:** https://github.com/iashokpradhan/delhi-air-intelligence
 
 ## Automation proof
 
